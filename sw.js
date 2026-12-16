@@ -2,7 +2,7 @@
    - fichiers de l'application : réseau d'abord (dernière version servie en ligne), cache en secours hors ligne ;
    - bibliothèques cdnjs (URL versionnées, donc immuables) : cache d'abord.
    Aucune donnée utilisateur n'est mise en cache ici : elles restent dans le stockage du navigateur (localStorage, IndexedDB). */
-const VERSION = 'production-v1';
+const VERSION = 'production-v2';
 const CORE = [
   './',
   'index.html',

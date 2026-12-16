@@ -41,6 +41,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}bu
 .nav .sep{flex:none;width:1px;background:var(--line);margin:8px 8px 10px}
 .nav b{font-size:12px;font-weight:600;opacity:.75}
 @media(max-width:700px){.brand .t2{display:none}.nav{position:static}}
+#demo{background:var(--warnbg);color:var(--warn);padding:10px max(2vw,14px);font-size:14px;display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}
 </style>
 </head>
 <body>
@@ -66,6 +67,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}bu
   <a href="#style">Style</a>
   <a href="#param">Paramétrage</a>
 </nav>
+<div id="demo" hidden><span>Données d'exemple (dossiers, SIREN et contacts fictifs) : elles disparaissent dès que vous les effacez ou importez les vôtres.</span><button class="btn s" id="demoX">Effacer l'exemple</button></div>
 
 <style>
 .app{display:grid;grid-template-columns:clamp(250px,17vw,360px) minmax(0,1fr);min-height:calc(100vh - 120px)}
@@ -234,7 +236,7 @@ details.fold>.fb{padding:0 12px 12px}details.fold .rlist{margin-top:8px}
 .infob{background:var(--acc2);border:1px solid var(--accl);border-radius:8px;padding:6px 10px;font-size:13.5px}
 .sec h3.st2{font-size:15px;margin:16px 0 4px}
 @media(min-width:901px){#v-dossiers .side{position:sticky;top:52px;align-self:start;max-height:calc(100vh - 52px);overflow:auto}#v-dossiers .side .dl{max-height:none}}
-@media print{.top,.nav,.side,.toast{display:none!important}}
+@media print{.top,.nav,#demo,.side,.toast{display:none!important}}
 </style>
 <section class="app view" id="v-suivi">
 <aside class="side">
@@ -470,11 +472,17 @@ function apply(o,keepStyle){const st=S.style;const r=o.reglages||{from:''},th=S.
   S={v:2,collabs:o.collabs||[],dossiers:(o.dossiers||[]).filter(Boolean).map(d=>newDossier(d)),contacts:o.contacts||[],orga:o.orga||[],modeles:o.modeles||[],
     listes:(o.listes||[]).filter(l=>l&&l.id).map(l=>({id:l.id,nom:l.nom||'Liste',membres:(l.membres||[]).filter(m=>m&&m.pid)})),reglages:{from:r.from||'',theme:keepStyle?th||'':['light','dark'].includes(r.theme)?r.theme:''},
     style:keepStyle?st:normStyle(o.style||(r.logo?{logo:r.logo}:null))}}
-// données de démarrage : deux modèles de mail génériques, sans aucune donnée de cabinet ni de client
-function starterData(){
-  return {collabs:[],contacts:[],dossiers:[],orga:[],listes:[],
+function demoData(){
+  const c1=uid(),a=uid(),b=uid(),c=uid(),o1=uid(),o2=uid();
+  return {collabs:[{id:c1,nom:'Collaborateur exemple'}],
+  contacts:[{id:a,prenom:'Claire',nom:'Martin',email:'claire.martin@exemple.fr',civ:'Mme',tu:true,appel:'prenom'},{id:b,prenom:'Paul',nom:'Lefèvre',email:'p.lefevre@exemple.fr',civ:'M.',tu:false,appel:'nom'},{id:c,prenom:'Sophie',nom:'Bernard',email:'sophie.bernard@exemple.fr',civ:'Mme',tu:false,appel:'prenom'}],
+  dossiers:[newDossier({nom:'Boulangerie Martin (exemple)',siren:'000000018',perim:'Tenue complète',forme:'SAS',tva:'RN_M',jourTva:19,paie:'silae',collab:c1,contacts:[{cid:a,role:'to'}],infoIS:'Résultat fiscal N-1 : 42 000 €. IS N-1 : 7 250 €.'}),
+    newDossier({nom:'SCI Les Tilleuls (exemple)',siren:'000000026',forme:'SCI',tva:'NA',impot:'IS',acCRL:true,collab:c1,contacts:[{cid:a,role:'to'},{cid:b,role:'to'}],infoCRL:'Loyers N-1 : 36 000 €.'}),
+    newDossier({nom:'Lefèvre Transports (exemple)',siren:'000000034',forme:'SAS',tva:'RN_T',jourTva:24,cvae:true,tvs:true,paie:'autre',collab:c1,contacts:[{cid:b,role:'to'},{cid:c,role:'cc'}]})],
   modeles:[{id:uid(),nom:'Envoi de documents',objet:'Documents – {dossiers}',corps:"{salutation},\n\n{Tu trouveras|Vous trouverez} ci-joint {nb_pj} document(s) concernant :\n{dossiers}\n\n{N'hésite pas à me revenir|N'hésitez pas à revenir vers moi} pour toute question.\n\nBien cordialement,",signature:'Votre nom\nVotre fonction – {cabinet}\nVotre téléphone',pj:[]},
     {id:uid(),nom:'Relance pièces manquantes',objet:'{denomination} – pièces à nous transmettre',corps:"{salutation},\n\nSauf erreur de ma part, il nous manque encore quelques éléments pour {denomination}. {Peux-tu|Pouvez-vous} nous les transmettre dès que possible ?\n\n{Je te remercie|Je vous remercie} par avance.\n\nBien cordialement,",signature:'Votre nom\nVotre fonction – {cabinet}',pj:[]}],
+  orga:[{id:o1,prenom:'Camille',nom:'Durand',email:'camille.durand@exemple-cabinet.fr',civ:'Mme',tu:true,appel:'prenom'},{id:o2,prenom:'Hugo',nom:'Petit',email:'hugo.petit@exemple-cabinet.fr',civ:'M.',tu:true,appel:'prenom'}],
+  listes:[{id:uid(),nom:'Équipe interne',membres:[{pid:o1,role:'to'},{pid:o2,role:'cc'}]},{id:uid(),nom:'Groupe Martin (exemple)',membres:[{pid:a,role:'to'},{pid:o1,role:'bcc'}]}],
   reglages:{from:''}};
 }
 const C=id=>S.contacts.find(c=>c.id===id);
@@ -504,7 +512,7 @@ function lsSave(){try{localStorage.setItem(LS,JSON.stringify(S));localStorage.se
 function saveUI(){try{localStorage.setItem(LSUI,JSON.stringify(UI))}catch(e){}}
 const ALLK=()=>['meta','contacts','orga','modeles','listes',...S.dossiers.map(d=>'d_'+d.id)];
 function save(...k){
-  if(demo){demo=false;k=ALLK()}
+  if(demo){demo=false;$('#demo').hidden=true;k=ALLK()}
   if(dirtyL){k.push('listes');dirtyL=false}
   k.forEach(x=>dirty.add(x));lsSave();counts();clearTimeout(saveT);saveT=setTimeout(flush,800);setSt(db?'Enregistrement…':'Enregistré sur cet appareil');
 }
@@ -1416,7 +1424,7 @@ $('#fImport').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
     for(const od of j.dossiers)mergeDossier(newDossier({nom:od.denom||od.nom||'Dossier',siren:digits(od.siren),collab:UI.collab,contacts:(od.contacts||[]).filter(k=>idm[k.cid]).map(k=>({cid:idm[k.cid],role:k.role}))}));
     for(const m of j.modeles||[])if(!S.modeles.some(x=>x.nom===m.nom))S.modeles.push({...m,id:uid()});if(j.reglages&&j.reglages.from&&!S.reglages.from)S.reglages.from=j.reglages.from}
   else{toast('Ce fichier n’est pas reconnu (sauvegarde, contacts, organisation, modèles ou style attendus)');return}
-  demo=false;saveAll();route();toast(msg)};
+  demo=false;$('#demo').hidden=true;saveAll();route();toast(msg)};
 
 // ================= navigation et démarrage =================
 const VIEWS={suivi:renderSuivi,envoi:renderEnvoi,pdf:renderPdf,modeles:renderModeles,dossiers:renderDossiers,contacts:renderContacts,orga:renderOrga,listes:renderListes,style:renderStyle,param:renderParam};
@@ -1424,13 +1432,14 @@ function route(){applyStyle();const h=location.hash.slice(1),v=h in VIEWS?h:'sui
   Object.keys(VIEWS).forEach(x=>{$('#v-'+x).hidden=x!==v});document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+v));counts();VIEWS[v]()}
 window.addEventListener('hashchange',route);
 // autre fenêtre ou onglet de l'application : on recharge ses modifications pour ne pas les écraser au prochain enregistrement
-window.addEventListener('storage',e=>{if(e.key!==LS||!e.newValue)return;try{const o=JSON.parse(e.newValue);close();apply(o);demo=false;route();setSt('Mis à jour depuis une autre fenêtre')}catch(x){}});
+window.addEventListener('storage',e=>{if(e.key!==LS||!e.newValue)return;try{const o=JSON.parse(e.newValue);close();apply(o);demo=false;$('#demo').hidden=true;route();setSt('Mis à jour depuis une autre fenêtre')}catch(x){}});
+$('#demoX').onclick=()=>{const old=S.dossiers.map(d=>'d_'+d.id),st=S.style;S=blank();S.style=st;E.sel={};E.did='';E.objet=E.corps=E.signature='';UI.collab='';UI.dossier='';UI.fiche='';UI.liste='';demo=false;$('#demo').hidden=true;old.forEach(k=>gone.add(k));saveAll();route()};
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 // reprise des données d'une version antérieure enregistrées sous l'ancienne clé
 if(!localStorage.getItem(LS)&&localStorage.getItem(LS_OLD)){try{localStorage.setItem(LS,localStorage.getItem(LS_OLD));const u=localStorage.getItem(LSUI_OLD);if(u)localStorage.setItem(LSUI,u);localStorage.removeItem(LS_OLD);localStorage.removeItem(LSUI_OLD)}catch(e){}}
 {const u=lsGet(LSUI);if(u)Object.assign(UI,u)}
 const loc=lsGet(LS);
-if(loc&&(loc.dossiers||[]).length+(loc.contacts||[]).length+(loc.modeles||[]).length+(loc.orga||[]).length)apply(loc);else{if(loc&&loc.style)S.style=normStyle(loc.style);apply(starterData(),true);UI.collab='';UI.dossier='';UI.fiche='';demo=true}
+if(loc&&(loc.dossiers||[]).length+(loc.contacts||[]).length+(loc.modeles||[]).length+(loc.orga||[]).length)apply(loc);else{if(loc&&loc.style)S.style=normStyle(loc.style);apply(demoData(),true);UI.collab='';UI.dossier='';UI.fiche='';demo=true;$('#demo').hidden=false}
 route();
 (async()=>{if(!window.claude||!claude.use)return;
   claude.use('downloads').then(x=>{DL=x}).catch(()=>{});
@@ -1439,7 +1448,7 @@ route();
     const snap=await d.collection('data/users/'+id).get();clearTimeout(t);db=d;U=id;
     if(snap.size){const m={};snap.docs.forEach(x=>m[x.id]=JSON.parse(JSON.stringify(x.data()||{})));
       apply({collabs:m.meta?.collabs,reglages:m.meta?.reglages,style:m.meta?.style,contacts:m.contacts?.items,orga:m.orga?.items,modeles:m.modeles?.items,listes:m.listes?.items,dossiers:Object.keys(m).filter(k=>k.startsWith('d_')).map(k=>m[k].d)});
-      demo=false;lsSave();route();setSt('Enregistré dans votre espace privé')}
+      demo=false;$('#demo').hidden=true;lsSave();route();setSt('Enregistré dans votre espace privé')}
     else if(!demo)saveAll();else setSt('Espace privé prêt')}
   catch(e){setSt('Copie locale (espace privé indisponible)')}})();
 }
