@@ -49,6 +49,7 @@ button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}bu
 <header class="top">
   <a class="brand" id="brand" href="#style" title="Mise en page (onglet Style)"><img id="logoImg" alt="" hidden><div><div class="t1" id="brandT1">Production</div><div class="t2">Suivi des mises à jour Pennylane · préparation des envois</div></div></a>
   <span class="save" id="saveState">Copie locale</span>
+  <button class="tbtn" id="bSync" hidden>Reprendre la synchronisation</button>
   <button class="tbtn" id="bExportAll">Exporter la sauvegarde</button>
   <button class="tbtn" id="bImport">Restaurer</button>
   <input type="file" id="fImport" accept=".json,application/json" hidden>
@@ -380,6 +381,18 @@ details.fold>.fb{padding:0 12px 12px}details.fold .rlist{margin-top:8px}
     <label class="l">Logo du cabinet (repris dans l’en-tête ; dénomination et couleurs se règlent dans l’onglet Style)</label><div class="row"><button class="btn s" id="rLogo">Changer le logo</button><a class="btn s" href="#style" style="color:inherit;text-decoration:none;display:inline-flex;align-items:center">Ouvrir l’onglet Style</a></div>
   </div>
   <div class="sec">
+    <h2>Synchronisation SharePoint</h2>
+    <p class="md">L’application lit et écrit dans un dossier SharePoint que OneDrive synchronise sur ce PC. Chacun utilise sa propre session Microsoft 365 : aucun mot de passe n’est demandé ni enregistré ici. L’adresse et le dossier choisi restent sur cet appareil.</p>
+    <label class="l" for="syUrl">Adresse du dossier SharePoint (aide-mémoire pour l’ouvrir ; la synchronisation passe par le dossier choisi ci-dessous)</label>
+    <div class="row"><input class="inp" id="syUrl" type="url" placeholder="https://votre-cabinet.sharepoint.com/…" autocomplete="off" spellcheck="false" style="flex:1 1 320px;max-width:560px"><button class="btn s" id="syOpen" hidden>Ouvrir dans SharePoint</button></div>
+    <p id="syState" role="status" style="margin:14px 0 0;font-weight:600"></p>
+    <div class="row" style="margin-top:10px"><button class="btn s p" id="syPick">Choisir le dossier synchronisé…</button><button class="btn s p" id="syPerm" hidden>Reprendre la synchronisation</button><button class="btn s" id="syNow" hidden>Synchroniser maintenant</button><button class="btn s d" id="syOff" hidden>Déconnecter</button></div>
+    <details style="margin-top:12px"><summary class="lbl" style="cursor:pointer;min-height:32px">Première installation, sur chaque poste</summary>
+      <ol class="md" style="padding-left:20px"><li>Dans SharePoint, ouvrir le dossier réservé à l’application, puis « Ajouter un raccourci à OneDrive » (ou « Synchroniser »).</li><li>Dans l’Explorateur de fichiers, clic droit sur ce dossier › « Toujours conserver sur cet appareil ».</li><li>Ici, « Choisir le dossier synchronisé… », sélectionner ce dossier et autoriser la modification, si possible à chaque visite.</li></ol>
+      <p class="md">Le premier poste dépose ses données. Les suivants attendent que OneDrive ait terminé, puis choisissent « Charger les données partagées ».</p></details>
+    <div id="syB"></div>
+  </div>
+  <div class="sec">
     <h2>Exports et imports</h2>
     <p class="md">Les noms de fichiers reprennent le collaborateur choisi dans Suivi des dossiers (« Tous » si aucun) et la dénomination de l’onglet Style. La sauvegarde globale remplace toutes les données (sauf la mise en page) ; les autres fichiers sont fusionnés avec les données en place.</p>
     <div class="row" style="margin-top:10px"><button class="btn s" id="xAll">Sauvegarde globale (.json)</button><button class="btn s" id="xDos">Dossiers (.csv)</button><button class="btn s" id="xCon">Contacts (.json)</button><button class="btn s" id="xOrga">Organisation (.json)</button><button class="btn s" id="xMod">Tous les modèles (.json)</button><button class="btn s" id="xSty">Style (.json)</button><button class="btn s p" id="xImp">Importer un fichier .json…</button><button class="btn s p" id="xImpC">Importer des dossiers .csv…</button></div>
@@ -508,19 +521,19 @@ const collabName=()=>(curCollab()||{}).nom||'Tous';
 // ================= enregistrement (navigateur + espace privé) =================
 const LS='production-cabinet-v1',LSUI='production-cabinet-ui',LS_OLD='p2r-production-v1',LSUI_OLD='p2r-production-ui';
 let db=null,U=null,DL=null,demo=false,saveT,busy=false;const dirty=new Set(),gone=new Set();
-function lsSave(){try{localStorage.setItem(LS,JSON.stringify(S));localStorage.setItem(LSUI,JSON.stringify(UI))}catch(e){setSt('Stockage du navigateur plein : exportez une sauvegarde')}}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify(S));localStorage.setItem(LSUI,JSON.stringify(UI));return true}catch(e){setSt('Stockage du navigateur plein : exportez une sauvegarde');return false}}
 function saveUI(){try{localStorage.setItem(LSUI,JSON.stringify(UI))}catch(e){}}
 const ALLK=()=>['meta','contacts','orga','modeles','listes',...S.dossiers.map(d=>'d_'+d.id)];
 function save(...k){
   if(demo){demo=false;$('#demo').hidden=true;k=ALLK()}
   if(dirtyL){k.push('listes');dirtyL=false}
-  k.forEach(x=>dirty.add(x));lsSave();counts();clearTimeout(saveT);saveT=setTimeout(flush,800);setSt(db?'Enregistrement…':'Enregistré sur cet appareil');
+  k.forEach(x=>dirty.add(x));lsSave();counts();clearTimeout(saveT);saveT=setTimeout(flush,800);setSt(db?'Enregistrement…':syOn()?'Enregistré ici, envoi au dossier partagé…':'Enregistré sur cet appareil');syTouch();
 }
 const sd=d=>save('d_'+d.id);
 const saveAll=()=>save(...ALLK());
 function bodyOf(k){if(k==='meta')return{collabs:S.collabs,reglages:S.reglages,style:S.style};if(k==='contacts')return{items:S.contacts};if(k==='orga')return{items:S.orga};if(k==='modeles')return{items:S.modeles};if(k==='listes')return{items:S.listes};const d=S.dossiers.find(x=>'d_'+x.id===k);return d?{d}:null}
 async function flush(){
-  if(!db||!U){setSt('Enregistré sur cet appareil');return}
+  if(!db||!U){if(!syOn())setSt('Enregistré sur cet appareil');return}
   if(busy){saveT=setTimeout(flush,700);return}busy=true;let err=null;const col=db.collection('data/users/'+U);
   for(const k of [...gone]){gone.delete(k);dirty.delete(k);try{await col.doc(k).delete()}catch(e){gone.add(k);err=e}}
   for(const k of [...dirty]){dirty.delete(k);const b=bodyOf(k);if(!b)continue;try{await col.doc(k).set(JSON.parse(JSON.stringify(b)))}catch(e){dirty.add(k);err=e}}
@@ -1005,7 +1018,7 @@ const idb=()=>idbP||(idbP=new Promise((res,rej)=>{try{const r=indexedDB.open('pr
 const idbOld=()=>new Promise(res=>{try{const r=indexedDB.open('p2r-mailpj',1);r.onupgradeneeded=e=>{e.target.transaction.abort()};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
 const idbGet=(d,k)=>new Promise((res,rej)=>{const q=d.transaction('pj').objectStore('pj').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
 async function pjGet(mid){if(memPj[mid])return memPj[mid];try{const d=await idb();let v=await idbGet(d,mid);if(v===undefined){const o=await idbOld();if(o){try{v=await idbGet(o,mid)}catch(e){}o.close();if(v)await pjSet(mid,v)}}memPj[mid]=v||[];return memPj[mid]}catch(e){return[]}}
-async function pjSet(mid,list){memPj[mid]=list;try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('pj','readwrite');t.objectStore('pj').put(list,mid);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){toast('Pièces jointes gardées pour cette session seulement')}}
+async function pjSet(mid,list){memPj[mid]=list;try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('pj','readwrite');t.objectStore('pj').put(list,mid);t.oncomplete=res;t.onerror=()=>rej(t.error)});return true}catch(e){toast('Pièces jointes gardées pour cette session seulement');return false}}
 const readFile=f=>f.arrayBuffer().then(buf=>({name:f.name,type:f.type||'application/octet-stream',size:f.size,buf}));
 function dropZone(z,inp,fn){z.onclick=()=>inp.click();z.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();inp.click()}};
   z.ondragover=e=>{e.preventDefault();z.classList.add('on')};z.ondragleave=()=>z.classList.remove('on');z.ondrop=e=>{e.preventDefault();z.classList.remove('on');fn([...e.dataTransfer.files])};inp.onchange=()=>{fn([...inp.files]);inp.value=''}}
@@ -1349,7 +1362,7 @@ async function renderModeles(){if(!M(mSel))mSel=S.modeles[0]?S.modeles[0].id:'';
   $('#mE').innerHTML='<label class="l" for="mN" style="margin-top:0">Nom du modèle</label><input class="inp" id="mN" data-f="nom" value="'+esc(m.nom)+'"><label class="l" for="mO">Objet</label><input class="inp" id="mO" data-f="objet" value="'+esc(m.objet)+'">'+
     '<label class="l" for="mB">Corps</label><textarea class="inp" id="mB" data-f="corps" rows="10">'+esc(m.corps)+'</textarea><label class="l" for="mS">Signature</label><textarea class="inp" id="mS" data-f="signature" rows="4">'+esc(m.signature)+'</textarea>'+
     '<p class="vars">'+VARS+'</p><label class="l">Pièces jointes du modèle</label><div class="chips">'+(m.pj||[]).map((p,i)=>'<span class="tagc">'+esc(p.name)+' <span class="md">'+kb(p.size)+(have.some(x=>x.name===p.name)?'':' · absent ici')+'</span><button data-rmpj="'+i+'" aria-label="Retirer">✕</button></span>').join('')+'</div>'+
-    '<div class="drop" id="mDrop" tabindex="0">Déposer des fichiers à joindre à chaque mail de ce modèle</div><input type="file" id="mFile" multiple hidden><p class="md">Le contenu des pièces jointes reste dans ce navigateur ; sur un autre appareil, il faudra les déposer de nouveau.</p>'+
+    '<div class="drop" id="mDrop" tabindex="0">Déposer des fichiers à joindre à chaque mail de ce modèle</div><input type="file" id="mFile" multiple hidden><p class="md">'+(syOn()?'Les pièces jointes sont partagées avec le modèle dans le dossier SharePoint.':'Le contenu des pièces jointes reste dans ce navigateur ; sur un autre appareil, il faudra les déposer de nouveau.')+'</p>'+
     '<div class="row" style="margin-top:10px"><button id="mExp1" class="btn s">Exporter ce modèle</button><button id="mDup" class="btn s">Dupliquer</button><button id="mDel" class="btn s d">Supprimer ce modèle</button></div>';
   dropZone($('#mDrop'),$('#mFile'),async fs=>{const add=await Promise.all(fs.map(readFile)),cur=(await pjGet(m.id)).filter(x=>!add.some(a=>a.name===x.name));await pjSet(m.id,cur.concat(add));m.pj=(m.pj||[]).filter(p=>!add.some(a=>a.name===p.name)).concat(add.map(a=>({name:a.name,size:a.size})));save('modeles');renderModeles()})}
 $('#mL').onclick=e=>{const b=e.target.closest('[data-m]');if(b){mSel=b.dataset.m;renderModeles()}};
@@ -1365,8 +1378,8 @@ $('#mE').onclick=async e=>{const m=M(mSel),b=e.target.closest('button');if(!m||!
 function renderParam(){$('#rFrom').value=S.reglages.from||'';$('#rTheme').value=S.reglages.theme||'';const nd=S.dossiers.length,nc=S.contacts.length;
   $('#zDi').textContent=nd?nd+' dossier(s), avec leur suivi mensuel, échéances validées, contrôles, journal et rattachements aux contacts. Les contacts, listes, modèles et collaborateurs sont conservés.':'Aucun dossier.';
   $('#zCi').textContent=nc?nc+' contact(s), retirés aussi des destinataires de chaque dossier et des listes. Les dossiers et leur suivi sont conservés.':'Aucun contact.';
-  $('#zD').disabled=!nd;$('#zC').disabled=!nc}
-async function twice(what,n,detail){
+  $('#zD').disabled=!nd;$('#zC').disabled=!nc;syPanel()}
+async function twice(what,n,detail){if(syOn())detail+=' <b>La suppression s’appliquera à toutes les personnes qui partagent le dossier SharePoint.</b>';
   const a=await ask({title:'Supprimer '+what+' ?',text:detail,ok:'Oui, continuer',danger:true});if(!a)return false;
   return !!await ask({title:'Confirmation définitive',text:'<b>'+n+' '+esc(what.replace(/^tous les |^toutes les /,''))+'</b> seront supprimés définitivement. Cette action ne peut pas être annulée.',ok:'Supprimer définitivement',danger:true})}
 $('#zExp').onclick=exportGlobal;
@@ -1398,7 +1411,7 @@ $('#fImport').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
   if(j.format===STYLE_FORMAT){if(f.size>STYLE_FILE_MAX){toast('Fichier de style trop lourd');return}await importStyle(j);return}
   const app=appOf(j.app);
   if(app==='production-cabinet'){const dt=j.exportedAt&&!isNaN(new Date(j.exportedAt))?' du '+esc(fdt(j.exportedAt)):'';
-    const r=await ask({title:'Restaurer la sauvegarde globale',text:`Toutes les données actuelles seront remplacées par celles de la sauvegarde${dt} : ${(j.dossiers||[]).length} dossier(s), ${(j.contacts||[]).length} contact(s), ${(j.orga||[]).length} personne(s), ${(j.listes||[]).length} liste(s), ${(j.modeles||[]).length} modèle(s). La mise en page (onglet Style) est conservée.`,ok:'Tout remplacer',danger:true});if(!r)return;
+    const r=await ask({title:'Restaurer la sauvegarde globale',text:`Toutes les données actuelles seront remplacées par celles de la sauvegarde${dt} : ${(j.dossiers||[]).length} dossier(s), ${(j.contacts||[]).length} contact(s), ${(j.orga||[]).length} personne(s), ${(j.listes||[]).length} liste(s), ${(j.modeles||[]).length} modèle(s). La mise en page (onglet Style) est conservée.${syOn()?' <b>Le remplacement s’appliquera à toutes les personnes qui partagent le dossier SharePoint.</b>':''}`,ok:'Tout remplacer',danger:true});if(!r)return;
     const old=S.dossiers.map(d=>'d_'+d.id);apply(j,true);old.forEach(k=>{if(!S.dossiers.some(d=>'d_'+d.id===k))gone.add(k)});UI.fiche='';msg='Sauvegarde restaurée'}
   else if(app==='production-contacts'){const L=(j.contacts||[]).filter(c=>c&&c.email),same=L.filter(c=>S.contacts.some(x=>x.email.toLowerCase()===String(c.email).toLowerCase())).length;
     const r=await ask({title:'Importer '+L.length+' contact(s)',text:`${L.length-same} nouveau(x), ${same} fiche(s) mise(s) à jour (même adresse mail). Les rattachements aux dossiers (même SIREN ou dénomination) et aux listes sont ajoutés ou mis à jour.`,ok:'Importer'});if(!r)return;
@@ -1426,6 +1439,217 @@ $('#fImport').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(
   else{toast('Ce fichier n’est pas reconnu (sauvegarde, contacts, organisation, modèles ou style attendus)');return}
   demo=false;$('#demo').hidden=true;saveAll();route();toast(msg)};
 
+// ================= synchronisation par dossier partagé (SharePoint synchronisé par OneDrive) =================
+/* Principe : chaque poste lit et écrit dans le dossier SharePoint que OneDrive synchronise sur le PC. L'application ne connaît ni mot de passe ni jeton.
+   - un fichier par document : production_meta.json, production_contacts.json, …, production_d_<id>.json (un par dossier client), production_pj_<id>.json (pièces jointes d'un modèle) ;
+   - chaque fichier porte un vecteur de versions « vv » {poste: compteur} : il distingue une suite normale (reprise telle quelle) de deux écritures simultanées (fusion champ par champ) ;
+   - « base » (IndexedDB) : dernier état commun connu, document par document ; il sert d'ancêtre à la fusion ;
+   - une suppression laisse un fichier marqueur sans contenu (data:null) ; un fichier simplement absent n'est jamais pris pour une suppression.
+   La configuration (URL, dossier choisi) reste dans ce navigateur : elle n'est ni dans le code, ni dans les exports. */
+const SYCFG='production-sync-cfg',SYCONF='production-sync-conflits',SYPJ='production-sync-pj',SYAPP='production-sync',SYPRE='production_';
+const SYDOCS=['meta','contacts','orga','modeles','listes'];
+const syOk=()=>typeof window.showDirectoryPicker==='function'&&!!navigator.locks;
+const syRead=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||'null')||d}catch(e){return d}};
+const SY={cfg:syRead(SYCFG,{}),dir:null,state:'',err:'',last:null,busy:false,again:false,timer:0,lead:false,typing:null};
+const syOn=()=>!!SY.cfg.on;
+const syCfgSave=()=>{try{localStorage.setItem(SYCFG,JSON.stringify(SY.cfg))}catch(e){}};
+class SyErr extends Error{}
+let syDbP;const syDb=()=>syDbP||(syDbP=new Promise((res,rej)=>{const r=indexedDB.open('production-sync',1);r.onupgradeneeded=()=>{r.result.createObjectStore('base');r.result.createObjectStore('conf')};r.onsuccess=()=>res(r.result);r.onerror=()=>{syDbP=null;rej(r.error)}}));
+const syTx=async(st,mode,fn)=>{const d=await syDb();return new Promise((res,rej)=>{const t=d.transaction(st,mode),q=fn(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})};
+const syBases=async()=>{const[ks,vs]=await Promise.all([syTx('base','readonly',s=>s.getAllKeys()),syTx('base','readonly',s=>s.getAll())]);return new Map(ks.map((k,i)=>[k,vs[i]]))};
+
+// --- comparaison et fusion à trois versions (ancêtre a, ici l, partagé r) ---
+const syClone=v=>v==null?null:JSON.parse(JSON.stringify(v));
+const syCanon=v=>Array.isArray(v)?'['+v.map(syCanon).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+syCanon(v[k])).join(',')+'}':JSON.stringify(v??null);
+const syEq=(a,b)=>a===b||syCanon(a)===syCanon(b);
+const syObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const syKeyOf=o=>o.id??o.cid??o.pid??(o.at&&o.txt!==undefined?o.at+'|'+o.txt:o.name);
+// clés d'un tableau d'objets (null si ses éléments n'ont pas d'identité) ; les doublons sont numérotés
+function syKeys(a){const n={},out=[];for(const x of a){if(!syObj(x))return null;const k=syKeyOf(x);if(k==null||k==='')return null;n[k]=(n[k]||0)+1;out.push(n[k]>1?k+'#'+n[k]:String(k))}return out}
+// pref : version retenue si le même champ a changé des deux côtés ('l' ici, 'r' partagé) ; l'autre valeur est ajoutée à conf
+function syMerge(a,l,r,pref,conf,path=[]){
+  if(syEq(l,r)||syEq(l,a))return r;if(syEq(r,a))return l;
+  if(l==null&&(syObj(r)||Array.isArray(r)))return r;if(r==null&&(syObj(l)||Array.isArray(l)))return l; // une modification l'emporte sur une suppression
+  if(syObj(l)&&syObj(r)){const A=syObj(a)?a:{},o={};
+    for(const k of new Set([...Object.keys(r),...Object.keys(l)])){if(k==='__proto__')continue;const v=syMerge(A[k],l[k],r[k],pref,conf,path.concat(k));if(v!==undefined)o[k]=v}return o}
+  if(Array.isArray(l)&&Array.isArray(r)){const A=Array.isArray(a)?a:[],ka=syKeys(A),kl=syKeys(l),kr=syKeys(r);
+    if(ka&&kl&&kr){const ma=new Map(ka.map((k,i)=>[k,A[i]])),ml=new Map(kl.map((k,i)=>[k,l[i]])),mr=new Map(kr.map((k,i)=>[k,r[i]]));
+      const first=syEq(kr.filter(k=>ma.has(k)),ka.filter(k=>mr.has(k)))?[...kl,...kr]:[...kr,...kl],out=[];
+      for(const k of new Set(first)){const v=syMerge(ma.get(k),ml.get(k),mr.get(k),pref,conf,path.concat({k}));if(v!=null)out.push(v)}
+      return out.length&&out.every(x=>x.at&&x.txt!==undefined)?out.sort((x,y)=>x.at<y.at?1:x.at>y.at?-1:0).slice(0,LOGMAX):out}}
+  conf&&conf.push({path,mine:l,other:r});return pref==='r'?r:l}
+const syVvMax=(a,b)=>{const o={...a};for(const k in b||{})o[k]=Math.max(o[k]||0,b[k]);return o};
+const syVvGe=(a,b)=>Object.keys(b||{}).every(k=>((a||{})[k]||0)>=b[k]);
+
+// --- documents : lecture et mise en place dans S (sur place, pour que les objets affichés restent valables) ---
+const syPj=k=>k.startsWith('pj_');
+const syHash=new WeakMap();
+async function syHashOf(buf){let h=syHash.get(buf);if(!h){h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))].map(x=>x.toString(16).padStart(2,'0')).join('');syHash.set(buf,h)}return h}
+function syBody(k){if(k==='meta')return{collabs:S.collabs,style:S.style};if(SYDOCS.includes(k))return{items:S[k]};const d=D(k.slice(2));return d?{d}:null}
+function syBlank(k){const b=blank();return k==='meta'?{collabs:[],style:b.style}:SYDOCS.includes(k)?{items:[]}:syPj(k)?{files:[]}:null}
+async function syLocal(k){if(!syPj(k))return syClone(syBody(k));const L=await pjGet(k.slice(3));return{files:await Promise.all(L.map(async f=>({name:f.name,type:f.type,size:f.size,h:await syHashOf(f.buf)})))}}
+const syFill=(o,n)=>{for(const k of Object.keys(o))if(!(k in n))delete o[k];return Object.assign(o,n)};
+const syItems=(cur,list)=>{const m=new Map(cur.map(x=>[x.id,x]));return(Array.isArray(list)?list:[]).filter(x=>syObj(x)&&x.id).map(x=>m.has(x.id)?syFill(m.get(x.id),x):x)};
+function syPut(k,data){data=syClone(data);
+  if(k==='meta'){S.collabs=syItems(S.collabs,data&&data.collabs);S.style=normStyle(data&&data.style)}
+  else if(SYDOCS.includes(k))S[k]=syItems(S[k],data&&data.items);
+  else{const id=k.slice(2),d=D(id);if(!data||!data.d){S.dossiers=S.dossiers.filter(x=>x.id!==id);if(UI.dossier===id)UI.dossier='';if(UI.fiche===id)UI.fiche='';if(E.did===id)E.did='';P.forEach(f=>{if(f.did===id)f.did=''})}
+    else{const n=newDossier({...data.d,id});if(d)syFill(d,n);else S.dossiers.push(n)}}
+  if(db){if(!syBody(k))gone.add(k);else dirty.add(k);clearTimeout(saveT);saveT=setTimeout(flush,800)}}
+
+// --- fichiers ---
+const syFile=k=>SYPRE+k.replace(/[^A-Za-z0-9_-]/g,c=>'~'+c.charCodeAt(0).toString(16))+'.json';
+async function syParse(f){let j;try{j=JSON.parse(await f.text())}catch(e){return null}
+  if(!j||j.app!==SYAPP||typeof j.key!=='string'||!syObj(j.vv)||!(j.data===null||syObj(j.data)))return null;
+  return SYDOCS.includes(j.key)?(j.data?j:null):/^(d|pj)_./.test(j.key)?j:null}
+async function syWrite(k,data,vv,bufs){let out=data;
+  if(syPj(k)&&data){const local=await pjGet(k.slice(3)),m=new Map(bufs||[]);for(const f of local)m.set(await syHashOf(f.buf),b64(new Uint8Array(f.buf)));
+    if(data.files.some(f=>!m.has(f.h)))throw new SyErr('Pièce jointe introuvable');out={files:data.files.map(f=>({...f,b64:m.get(f.h)}))}}
+  const txt=JSON.stringify({app:SYAPP,v:1,key:k,vv,at:new Date().toISOString(),data:out});
+  const h=await SY.dir.getFileHandle(syFile(k),{create:true}),w=await h.createWritable();
+  try{await w.write(txt);await w.close()}catch(e){try{await w.abort()}catch(x){}throw e}
+  const f=await h.getFile();return await f.text()===txt?{mt:f.lastModified,size:f.size}:{mt:0,size:-1}} // relu : remplacé entre-temps, on le relira au prochain passage
+const syStrip=d=>d&&{files:(d.files||[]).map(({b64:_,...f})=>f)};
+const syBusyUi=()=>$('#modal').classList.contains('on')||!!(SY.typing&&SY.typing===document.activeElement);
+// saisie en cours : on n'actualise pas l'écran sous les doigts de l'utilisateur
+document.addEventListener('input',e=>{if(e.target.matches('input:not([type=checkbox]):not([type=radio]),textarea'))SY.typing=e.target},true);
+document.addEventListener('change',e=>{if(e.target===SY.typing)SY.typing=null},true);
+document.addEventListener('focusout',()=>{SY.typing=null},true);
+
+const syLabel=k=>({meta:'Collaborateurs et style',contacts:'Contacts',orga:'Organisation',modeles:'Modèles',listes:'Listes'})[k]||(syPj(k)?'Pièces jointes · '+((M(k.slice(3))||{}).nom||'modèle'):(D(k.slice(2))||{}).nom||'Dossier');
+function syConf(k,list){if(!list.length)return;const L=syRead(SYCONF,[]);
+  for(const c of list)L.unshift({id:uid(),at:new Date().toISOString(),k,label:syLabel(k),path:c.path,mine:c.mine,other:c.other});
+  try{localStorage.setItem(SYCONF,JSON.stringify(L.slice(0,50)))}catch(e){}
+  toast(list.length+' champ(s) modifié(s) par deux personnes : voir Paramétrage')}
+
+// --- un document : renvoie true si l'affichage doit être actualisé ---
+async function syOne(k,ent,b,pend){
+  const l=await syLocal(k),fresh=ent&&(!b||ent.f.lastModified!==b.mt||ent.f.size!==b.size);
+  const setBase=v=>syTx('base','readwrite',s=>s.put(v,k)),bump=vv=>({...vv,[SY.cfg.me]:((vv||{})[SY.cfg.me]||0)+1});
+  const push=async(data,vv,prev,bufs)=>{const s=await syWrite(k,data,vv,bufs);await setBase({data,vv,prev,...s})};
+  if(!fresh){
+    if(b&&ent&&syEq(l,b.data))return false;
+    if(!ent){if(l===null){if(b)await syTx('base','readwrite',s=>s.delete(k));return false}if(!b&&syEq(l,syBlank(k)))return false}
+    await push(l,bump(b?b.vv:{}),b?b.prev:null);return false}
+  const j=ent.j||await syParse(ent.f);if(!j){SY.bad.push(ent.f.name);return false}
+  let bufs=null,r=j.data;if(syPj(k)&&r){bufs=new Map((r.files||[]).map(f=>[f.h,f.b64]));r=syStrip(r)}
+  if(b&&!syVvGe(j.vv,b.vv)&&syVvGe(b.vv,j.vv)){await push(l,bump(b.vv),b.prev);return false} // version plus ancienne que la nôtre
+  const anc=!b?null:syVvGe(j.vv,b.vv)?b.data:b.prev,conf=[];
+  const m=syMerge(anc,l,r,b?'l':'r',conf)??null,vv=syVvMax(j.vv,b&&b.vv);let changed=false;
+  if(!syEq(m,l)){
+    if(syBusyUi()||!syEq(l,await syLocal(k))){SY.again=true;return false}
+    if(syPj(k)){const have=new Map();for(const f of await pjGet(k.slice(3)))have.set(await syHashOf(f.buf),f.buf);const L=[];
+      for(const f of(m?m.files:[])){let buf=have.get(f.h);if(!buf){buf=unb64(bufs.get(f.h)).buffer;if(await syHashOf(buf)!==f.h)throw new SyErr('Pièce jointe altérée : '+f.name)}L.push({name:f.name,type:f.type,size:f.size,buf})}
+      if(!await pjSet(k.slice(3),L))throw new SyErr('Pièces jointes non enregistrées dans ce navigateur');try{localStorage.setItem(SYPJ,String(Date.now()))}catch(e){}}
+    else syPut(k,m);
+    changed=true}
+  if(b)syConf(k,conf);else if(!syEq(l,syBlank(k)))syConf(k,conf.map(c=>({path:c.path,mine:c.other,other:c.mine})));
+  const now=await syLocal(k); // après mise en place (valeurs par défaut ajoutées)
+  if(syEq(m,r))pend.push([k,{data:r,vv,prev:r,mt:ent.f.lastModified,size:ent.f.size}]);
+  else{const chk=await(await SY.dir.getFileHandle(ent.f.name)).getFile();if(chk.lastModified!==ent.f.lastModified||chk.size!==ent.f.size){SY.again=true;return changed}await syCommit(pend);if(!lsSave())throw new SyErr('Stockage du navigateur plein : synchronisation arrêtée');await push(now,bump(vv),r,bufs)}
+  return changed}
+
+// --- copies de conflit créées par OneDrive (« nom-ORDINATEUR.json ») ---
+async function syCopies(copies,files){let changed=false;const bases=copies.length?await syBases():null;
+  for(const c of copies){const main=files.get(c.j.key);if(!main)continue;const mj=await syParse(await(await SY.dir.getFileHandle(syFile(c.j.key))).getFile());if(!mj)continue;
+    const k=c.j.key,b=bases.get(k);
+    if(!syVvGe(mj.vv,c.j.vv)){
+      if(!b||!syVvGe(b.vv,mj.vv)||Date.now()-new Date(c.j.at)<6e5)continue; // le poste d'origine est le mieux placé pour fusionner : on lui laisse 10 minutes
+      if(syPj(k)||syBusyUi())continue;
+      const l=await syLocal(k),conf=[],m=syMerge(null,c.j.data,l,'r',conf);
+      if(!syEq(m,l)){syPut(k,m);if(!lsSave())throw new SyErr('Stockage du navigateur plein : synchronisation arrêtée');changed=true}
+      syConf(k,conf.map(x=>({path:x.path,mine:x.other,other:x.mine})));
+      const now=await syLocal(k),vv=syVvMax(syVvMax(mj.vv,b.vv),c.j.vv);vv[SY.cfg.me]=(vv[SY.cfg.me]||0)+1;
+      const s=await syWrite(k,now,vv);await syTx('base','readwrite',x=>x.put({data:now,vv,prev:now,...s},k))}
+    await SY.dir.removeEntry(c.f.name)}
+  return changed}
+
+// --- passage complet ---
+async function syList(dir){const files=new Map();
+  for await(const h of dir.values()){if(h.kind!=='file'||!h.name.startsWith(SYPRE)||!h.name.endsWith('.json'))continue;files.set(h.name,await h.getFile())}
+  return files}
+// base avancée seulement une fois la copie locale enregistrée : sinon un ancien état local passerait pour une modification
+async function syCommit(pend){if(!pend.length)return;if(!lsSave())throw new SyErr('Stockage du navigateur plein : synchronisation arrêtée');const L=pend.splice(0);await syTx('base','readwrite',s=>{L.forEach(([k,v])=>s.put(v,k))})}
+async function syRun(){
+  if(!syOn()||!SY.lead||!SY.dir||demo||SY.state==='perm')return;if(SY.busy){SY.again=true;return}
+  SY.busy=true;SY.again=false;SY.bad=[];let changed=false;const pend=[];
+  try{
+    if(await SY.dir.queryPermission({mode:'readwrite'})!=='granted'){sySet('perm');return}
+    const bases=await syBases(),raw=await syList(SY.dir),files=new Map(),copies=[],known=new Set([...SYDOCS,...S.dossiers.map(d=>'d_'+d.id),...S.modeles.map(m=>'pj_'+m.id),...bases.keys()]),names=new Map([...known].map(k=>[syFile(k),k]));
+    for(const[n,f]of raw){if(names.has(n)){files.set(names.get(n),{f});continue}
+      const j=await syParse(f);if(!j){SY.bad.push(n);continue}
+      if(syFile(j.key)===n){files.set(j.key,{f,j});known.add(j.key)}else copies.push({f,j})}
+    if(bases.size&&!raw.size)throw new SyErr('Le dossier partagé est vide ou a été déplacé : rien n’a été modifié. Choisissez de nouveau le dossier');
+    for(const k of known){if(!syOn())return;changed=await syOne(k,files.get(k),bases.get(k),pend)||changed}
+    await syCommit(pend);
+    changed=await syCopies(copies,files)||changed;
+    SY.last=new Date();sySet(SY.bad.length?'bad':'ok')}
+  catch(e){console.warn('synchronisation',e);sySet('err',e instanceof SyErr?e.message:e&&e.name==='NotFoundError'?'Dossier partagé introuvable (OneDrive arrêté, dossier déplacé ou renommé ?)':e&&e.name==='NotAllowedError'?'Écriture refusée dans le dossier partagé':'Échec de la synchronisation, nouvel essai automatique')}
+  finally{SY.busy=false;if(changed)syRefresh();sySoon(SY.again?2500:document.hidden?60000:15000)}}
+const syTouch=()=>{if(!syOn()||!SY.lead)return;if(SY.busy)SY.again=true;else sySoon(1500)};
+const sySoon=ms=>{clearTimeout(SY.timer);if(syOn())SY.timer=setTimeout(syRun,ms)};
+function syRefresh(){const a=document.activeElement,id=a&&a.id,y=scrollY;let p=null;try{p=a.selectionStart}catch(e){}
+  route();scrollTo(0,y);if(id){const n=document.getElementById(id);if(n&&n!==document.activeElement){n.focus({preventScroll:true});try{if(p!=null)n.setSelectionRange(p,p)}catch(e){}}}}
+
+// --- état affiché ---
+const syHm=d=>d?d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
+function sySet(st,msg=''){SY.state=st;SY.err=msg;
+  $('#bSync').hidden=!(syOn()&&st==='perm');
+  if(syOn())setSt(syText());syPanel()}
+const syText=()=>!syOn()?'Non connecté':({perm:'Synchronisation en pause : autorisation à renouveler',err:SY.err,bad:'Synchronisé à '+syHm(SY.last)+', '+(SY.bad||[]).length+' fichier(s) illisible(s) ignoré(s)',ok:'Dossier partagé à jour à '+syHm(SY.last),other:'Synchronisé par une autre fenêtre de l’application'})[SY.state]||'Connexion au dossier partagé…';
+const syPathTxt=p=>p.map(x=>typeof x==='string'?x:'').filter(x=>x&&!['d','items'].includes(x)).join(' › ')||'élément';
+const syVal=v=>{const s=v==null?'(vide)':typeof v==='object'?JSON.stringify(v):String(v);return s.length>140?s.slice(0,140)+'…':s||'(vide)'};
+function syPanel(){const B=$('#syB');if(!B||$('#v-param').hidden)return;const on=syOn(),L=syRead(SYCONF,[]);
+  if(document.activeElement!==$('#syUrl'))$('#syUrl').value=SY.cfg.url||'';
+  $('#syOpen').hidden=!SY.cfg.url;
+  $('#syState').textContent=!syOk()?'Ce navigateur ne permet pas d’écrire dans un dossier du PC. Utilisez Chrome ou Edge sur ordinateur.':on?'Dossier « '+(SY.cfg.name||'')+' » · '+syText():'Aucun dossier connecté : les données restent sur cet appareil.';
+  $('#syPick').hidden=!syOk();$('#syPick').textContent=on?'Changer de dossier…':'Choisir le dossier synchronisé…';
+  $('#syPerm').hidden=!(on&&SY.state==='perm');$('#syNow').hidden=!on||SY.state==='perm';$('#syOff').hidden=!on;
+  B.innerHTML=L.length?'<h3 style="margin-top:16px;font-size:16px">Champs modifiés par deux personnes</h3><p class="md">La valeur en place a été conservée ; l’autre est rappelée ici.</p><ul class="log">'+L.map(c=>'<li><time>'+esc(fdt(c.at))+'</time><b>'+esc(c.label)+'</b> · '+esc(syPathTxt(c.path))+'<br>Conservé : '+esc(syVal(c.mine))+'<br>Autre version : '+esc(syVal(c.other))+'<div class="row" style="margin-top:4px">'+(syPj(c.k)?'':'<button class="btn s" data-syu="'+esc(c.id)+'">Reprendre l’autre version</button>')+'<button class="btn s g" data-syx="'+esc(c.id)+'">Ignorer</button></div></li>').join('')+'</ul>':''}
+function syTake(c){const b=syClone(syBody(c.k));if(!b)return false;let o=b;const P=c.path;
+  for(let i=0;i<P.length;i++){const p=P[i],last=i===P.length-1;let key=p;if(typeof p!=='string'){key=(syKeys(o)||[]).indexOf(p.k);if(key<0)return false}
+    if(last)o[key]=c.other;else{o=o[key];if(!o||typeof o!=='object')return false}}
+  syPut(c.k,b);save(c.k);return true}
+$('#syB').onclick=e=>{const b=e.target.closest('[data-syu],[data-syx]');if(!b)return;const id=b.dataset.syu||b.dataset.syx,L=syRead(SYCONF,[]),c=L.find(x=>x.id===id);if(!c)return;
+  if(b.dataset.syu){if(!syTake(c)){toast('Cet élément n’existe plus');return}toast('Autre version reprise')}
+  localStorage.setItem(SYCONF,JSON.stringify(L.filter(x=>x!==c)));route()};
+$('#syUrl').onchange=e=>{const v=e.target.value.trim();let u=null;if(v){try{u=new URL(v)}catch(x){}if(!u||u.protocol!=='https:'||u.username||!/\.sharepoint\.com$/i.test(u.hostname)){toast('Adresse SharePoint attendue (https://….sharepoint.com/…)');e.target.value=SY.cfg.url||'';return}}
+  SY.cfg.url=u?u.href:'';syCfgSave();e.target.blur();syPanel();toast(u?'Adresse enregistrée sur cet appareil':'Adresse effacée')};
+$('#syOpen').onclick=()=>{if(SY.cfg.url)window.open(SY.cfg.url,'_blank','noopener,noreferrer')};
+$('#syNow').onclick=()=>{if(SY.lead)syRun();else toast('La synchronisation est assurée par une autre fenêtre de l’application')};
+$('#syPerm').onclick=$('#bSync').onclick=async()=>{if(!SY.dir)return;try{if(await SY.dir.requestPermission({mode:'readwrite'})==='granted'){SY.state='';syRun()}}catch(e){}};
+$('#syOff').onclick=async()=>{if(!await ask({title:'Déconnecter le dossier partagé ?',text:'Les données restent sur cet appareil et dans le dossier partagé, mais ne seront plus synchronisées.',ok:'Déconnecter'}))return;await syForget();sySet('');setSt('Enregistré sur cet appareil');toast('Dossier partagé déconnecté')};
+async function syForget(){SY.cfg.on=false;clearTimeout(SY.timer);while(SY.busy)await new Promise(r=>setTimeout(r,60));clearTimeout(SY.timer);delete SY.cfg.name;delete SY.cfg.me;syCfgSave();SY.dir=null;SY.last=null;await syTx('base','readwrite',s=>s.clear());await syTx('conf','readwrite',s=>s.clear())}
+const syChoice=n=>new Promise(r=>modal('<h3>Ce dossier contient déjà des données partagées</h3><p style="margin:0;color:var(--mut)">'+n+'</p><div class="row" style="justify-content:flex-end"><button class="btn" id="mc">Annuler</button><button class="btn" id="syF">Fusionner</button><button class="btn p" id="syL">Charger les données partagées</button></div>',b=>{
+  b.querySelector('#mc').onclick=()=>{close();r('')};b.querySelector('#syF').onclick=()=>{close();r('f')};b.querySelector('#syL').onclick=()=>{close();r('l')}}));
+$('#syPick').onclick=async()=>{let dir;
+  if(!SY.lead){toast('Fermez les autres fenêtres de l’application, puis réessayez');return}
+  try{dir=await window.showDirectoryPicker({id:'production-sync',mode:'readwrite'})}catch(e){if(e.name!=='AbortError')toast('Ce dossier ne peut pas être utilisé');return}
+  let list;try{list=await syList(dir)}catch(e){toast('Ce dossier ne peut pas être lu');return}
+  let ok=false;for(const f of list.values())if(await syParse(f)){ok=true;break}
+  if(list.size&&!ok){toast('Fichiers de synchronisation illisibles dans ce dossier : rien n’a été modifié');return}
+  const mine=!demo&&S.dossiers.length+S.contacts.length+S.orga.length+S.modeles.length>0;let mode='l';
+  if(ok&&mine){mode=await syChoice('Cet appareil contient '+S.dossiers.length+' dossier(s) et '+S.contacts.length+' contact(s).<br><br><b>Charger</b> : vos données actuelles sont remplacées par celles du dossier partagé (une sauvegarde est d’abord téléchargée, sans les pièces jointes des modèles).<br><b>Fusionner</b> : les deux sont réunies. Un même client créé séparément sur deux postes apparaîtra en double.');if(!mode)return}
+  else if(!ok){mode='f';if(!await ask({title:'Utiliser le dossier « '+esc(dir.name)+' » ?',text:'Aucune donnée partagée n’y a été trouvée. '+(mine?'Vos '+S.dossiers.length+' dossier(s) et '+S.contacts.length+' contact(s) vont y être déposés, visibles de toutes les personnes ayant accès à ce dossier SharePoint.':'Il sera préparé pour vos prochaines données.')+'<br><br>Si un collègue a déjà déposé les siennes, annulez et attendez que OneDrive ait fini de synchroniser.',ok:'Utiliser ce dossier'}))return}
+  if(ok&&mine&&mode==='l')exportGlobal();
+  await syForget();
+  if(mode==='l'||demo){const rg=S.reglages;S=blank();S.reglages=rg;E.sel={};E.did='';UI.collab=UI.dossier=UI.fiche=UI.liste='';demo=false;$('#demo').hidden=true;
+    if(mode==='l')for(const f of list.values()){const j=await syParse(f);if(j&&syPj(j.key))await pjSet(j.key.slice(3),[])}
+    if(!lsSave()){toast('Stockage du navigateur indisponible');return}}
+  await syTx('conf','readwrite',s=>s.put(dir,'dir'));SY.dir=dir;Object.assign(SY.cfg,{on:true,name:dir.name,me:uid()});syCfgSave();SY.state='';route();await syRun()};
+
+// --- démarrage : une seule fenêtre synchronise à la fois, les autres la suivent par le stockage du navigateur ---
+async function syStart(){syPanel();if(!syOk())return;if(syOn())sySet('other');
+  navigator.locks.request('production-sync',async()=>{SY.lead=true;SY.cfg=syRead(SYCFG,{});
+    if(syOn()){const o=syRead(LS,null);if(o&&!syBusyUi()){apply(o);route()}
+      try{SY.dir=await syTx('conf','readonly',s=>s.get('dir'))}catch(e){}
+      if(!SY.dir)sySet('err','Dossier partagé à choisir de nouveau dans Paramétrage');
+      else{try{sySet(await SY.dir.queryPermission({mode:'readwrite'})==='granted'?'':'perm')}catch(e){sySet('perm')}syRun()}}
+    await new Promise(()=>{})}).catch(()=>{});
+  document.addEventListener('visibilitychange',()=>{if(SY.lead&&syOn())syRun()});window.addEventListener('focus',()=>{if(SY.lead)syRun()})}
+window.addEventListener('storage',e=>{if(e.key===SYCFG){SY.cfg=syRead(SYCFG,{});if(!SY.lead)sySet(syOn()?'other':'')}
+  if(e.key===SYPJ||e.key===LS)Object.keys(memPj).forEach(k=>delete memPj[k]);if(e.key===LS&&SY.lead)sySoon(1500)});
+
 // ================= navigation et démarrage =================
 const VIEWS={suivi:renderSuivi,envoi:renderEnvoi,pdf:renderPdf,modeles:renderModeles,dossiers:renderDossiers,contacts:renderContacts,orga:renderOrga,listes:renderListes,style:renderStyle,param:renderParam};
 function route(){applyStyle();const h=location.hash.slice(1),v=h in VIEWS?h:'suivi';UI.view=v;
@@ -1439,8 +1663,8 @@ const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){
 if(!localStorage.getItem(LS)&&localStorage.getItem(LS_OLD)){try{localStorage.setItem(LS,localStorage.getItem(LS_OLD));const u=localStorage.getItem(LSUI_OLD);if(u)localStorage.setItem(LSUI,u);localStorage.removeItem(LS_OLD);localStorage.removeItem(LSUI_OLD)}catch(e){}}
 {const u=lsGet(LSUI);if(u)Object.assign(UI,u)}
 const loc=lsGet(LS);
-if(loc&&(loc.dossiers||[]).length+(loc.contacts||[]).length+(loc.modeles||[]).length+(loc.orga||[]).length)apply(loc);else{if(loc&&loc.style)S.style=normStyle(loc.style);apply(demoData(),true);UI.collab='';UI.dossier='';UI.fiche='';demo=true;$('#demo').hidden=false}
-route();
+if(loc&&(loc.dossiers||[]).length+(loc.contacts||[]).length+(loc.modeles||[]).length+(loc.orga||[]).length)apply(loc);else if(syOn()){if(loc)apply(loc)}else{if(loc&&loc.style)S.style=normStyle(loc.style);apply(demoData(),true);UI.collab='';UI.dossier='';UI.fiche='';demo=true;$('#demo').hidden=false}
+route();syStart();
 (async()=>{if(!window.claude||!claude.use)return;
   claude.use('downloads').then(x=>{DL=x}).catch(()=>{});
   try{const[d,u]=await Promise.all([claude.use('db'),claude.use('user')]);if(!d||!u)return;const id=await u.id();if(!id)return;
